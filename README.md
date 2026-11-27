@@ -237,7 +237,6 @@ These measurements cover retrieval only, without generating the final answer.
 
 ### 5. Final Retrieval Strategy
 
-
 ```mermaid
 %%{init: {"flowchart": {"curve": "linear", "htmlLabels": true}}}%%
 flowchart TD
@@ -246,7 +245,7 @@ flowchart TD
         Query["Search Query"]
         Planner["Planner<br/>(Generate search query<br/>per question part)"]
 
-        subgraph PART["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Repeated for each question part"]
+        subgraph PART["         Repeated for each question part"]
             Hybrid["Hybrid Search in Qdrant<br/>(with trusted source_type = true)"]
             Meaning["Meaning Search<br/>(Jina embeddings)"]
             Keyword["Keyword Search<br/>(BM25)"]
@@ -312,18 +311,18 @@ The complete question-to-answer pipeline was evaluated using RAGAS.
 
 Compared with Basic RAG, the final pipeline:
 
-- Increased complete evidence retrieval from 85% to 100%.
-- Improved factual correctness from 0.58 to 0.68, approximately a 17% relative improvement.
-- Reduced incorrect refusals of answerable questions from 9% to 0%.
-- Used approximately 39% fewer LLM tokens.
-- Reduced the text sent to the LLM by approximately 42%.
+- Increased complete evidence retrieval from **85% to 100%**.
+- Improved factual correctness from **0.58 to 0.68**, approximately a **17%** relative improvement.
+- Reduced incorrect refusals of answerable questions from **9% to 0%**.
+- Used approximately **39%** fewer LLM tokens.
+- Reduced the text sent to the LLM by approximately **42%**.
 - Maintained the same median response time of 3.20 seconds.
 
 Compared with enabling every retrieval technique:
 
-- Reduced median response time from 7.91s to 3.20s, approximately 60% faster.
-- Reduced LLM calls from 6.78 to 3.19 per question, approximately 53% fewer.
-- Improved complete evidence retrieval from 97% to 100%.
+- Reduced median response time from **7.91s to 3.20s**, approximately **60%** faster.
+- Reduced LLM calls from **6.78 to 3.19** per question, approximately **53%** fewer.
+- Improved complete evidence retrieval from **97% to 100%**.
 
 ### 3. Factual Correctness by Question Type
 
@@ -433,10 +432,10 @@ GitHub Actions automates deployment:
 | CI/CD | GitHub Actions |
 | Code Quality | Ruff |
 
-
 ## Getting Started
 
 1. **Clone the repository**
+
    ```bash
    git clone <your-repository-url>
    cd <repository-folder>
@@ -451,11 +450,13 @@ GitHub Actions automates deployment:
    Install dependencies using the package manager configured in `pyproject.toml`.
 
 4. **Ingest documents**
+
    ```bash
    python -m app.ingestion.processor DATA --wipe
    ```
 
 5. **Start the application** (in separate terminals)
+
    ```bash
    uvicorn app.main:app --host 0.0.0.0 --port 8080
    streamlit run ui/app.py
@@ -465,11 +466,13 @@ GitHub Actions automates deployment:
    - Frontend: `http://localhost:8501`
 
 6. **Run evaluation**
+
    ```bash
    python -m evals.run_evals
    ```
 
    **Alternatively, run with Docker:**
+
    ```bash
    docker compose up --build
    ```
