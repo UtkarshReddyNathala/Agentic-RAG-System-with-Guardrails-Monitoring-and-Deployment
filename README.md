@@ -229,3 +229,182 @@ All keys are stored in AWS Secrets Manager (`scripts/02_create_aws_secrets.py` c
   dataset.
 - **Notebooks:** `02_guardrails` tests the safety rules, `03_llm_gateway` the retries and backup, `04_evals` the
   production pipeline, and `01_retrieval_experiments` the comparison behind the final design.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  
+# Enterprise Agentic RAG System
+### Intelligent Document Question Answering with LangGraph, Hybrid Retrieval & AWS
+
+An enterprise-oriented AI assistant that answers technical questions using trusted organizational documents. Built with multi-agent orchestration, hybrid retrieval, reranking, conversational memory, safety guardrails, and automated cloud deployment.
+
+## 1. Key Features
+
+- **Document Ingestion:** Supports PDF, DOCX, PPTX, HTML and TXT with parent-child chunking.
+- **Agentic Workflow:** Three LangGraph agents (Planner, Retriever and Responder) handle question understanding, retrieval and answer generation.
+- **Hybrid Retrieval:** Combines semantic search and BM25 keyword search using Reciprocal Rank Fusion (RRF).
+- **Advanced Retrieval:** Implements query decomposition, rewriting, parent-child retrieval and Jina reranking.
+- **Grounded Responses:** Generates answers using retrieved document context with source citations and fallback responses when evidence is unavailable.
+- **Conversation Memory:** Maintains persistent conversation state using LangGraph checkpoints and PostgreSQL.
+- **Safety & Security:** NeMo Guardrails for jailbreak, prompt injection and off-topic requests; API key authentication and Redis-based rate limiting.
+- **LLM Reliability:** Centralized LLM gateway with retry handling and optional OpenAI fallback.
+- **Evaluation & Monitoring:** RAGAS evaluation, guardrails testing, Logfire, LangSmith and Prometheus metrics.
+
+## 2. System Architecture
+
+### Document Ingestion Pipeline
+
+PDF / DOCX / PPTX / HTML / TXT  
+→ Text Extraction  
+→ Parent-Child Chunking  
+→ Jina Embeddings + BM25  
+→ Qdrant Vector Database
+
+### Question Answering Pipeline
+
+Streamlit UI → FastAPI  
+→ API Authentication + Redis Rate Limiting  
+→ NeMo Guardrails  
+→ LangGraph Workflow
+
+**Planner Agent** → Intent Detection, Question Decomposition & Rewriting  
+**Retriever Agent** → Hybrid Search → RRF → Parent Retrieval → Jina Reranking  
+**Responder Agent** → Grounded Answer Generation with Citations
+
+**Supporting Components:** PostgreSQL (Memory) | LLM Gateway (Gemini / OpenAI) | Logfire + LangSmith (Tracing) | Prometheus (Metrics)
+
+## 3. Retrieval Engineering & Configuration
+
+| Component | Implementation |
+|---|---|
+| Trusted knowledge base | 6 documents |
+| Noisy dataset | 57 unrelated documents |
+| Parent chunk size | 1,600 characters |
+| Child chunk size | 500 characters |
+| Embedding model | Jina Embeddings v3 |
+| Embedding dimensions | 1,024 |
+| Vector database | Qdrant |
+| Keyword retrieval | BM25 sparse vectors |
+| Ranking fusion | Reciprocal Rank Fusion (RRF) |
+| Reranking | Jina Reranker v3 |
+| Reranking candidates | 15 per question |
+| Final retrieved sections | 5 per question |
+| Maximum context | 25,000 characters |
+
+The retrieval pipeline filters out noisy documents, combines semantic and keyword rankings, retrieves parent sections and reranks the results before passing relevant context to the LLM.
+
+## 4. Retrieval Experiments & Results
+
+Compared Basic RAG, the selected retrieval pipeline and an approach enabling every tested retrieval technique using a 36-question dataset.
+
+| Evaluation Metric | Basic RAG | Selected Pipeline | All Techniques |
+|---|---:|---:|---:|
+| Questions with all evidence found | 85% | **100%** | 97% |
+| Answer factual correctness | 0.58 | **0.68** | 0.67 |
+| Unanswerable questions refused | 2/3 | **3/3** | 3/3 |
+| Real questions wrongly refused | 9% | **0%** | 3% |
+| Median response time | 3.2s | **3.2s** | 7.9s |
+| LLM calls per question | 2.0 | 3.2 | 6.8 |
+| LLM tokens per question | 3,953 | **2,430** | 2,928 |
+
+Additional techniques evaluated included Multi-Query Retrieval, HyDE and Self-Query Retrieval. They were excluded from the selected pipeline because their additional latency and LLM costs did not justify the measured improvements.
+
+## 5. RAG Evaluation & Testing
+
+**RAGAS Evaluation**
+
+Uses a golden dataset of 36 questions to evaluate:
+
+- Faithfulness
+- Answer Relevancy
+- Context Precision
+- Context Recall
+- Answer Correctness
+- Tool Correctness (custom metric)
+
+**Reported Production Evaluation Results**
+
+| Metric | Result |
+|---|---:|
+| Questions with all required evidence retrieved | 97% |
+| Faithfulness | 1.00 |
+| Unanswerable questions correctly refused | 3/3 |
+| Correct agent/tool routing | 100% |
+
+**Automated & Functional Testing**
+
+- 42 automated Pytest tests covering chunking, retrieval, agents, guardrails, authentication, rate limiting and health checks.
+- Separate guardrails evaluation using precision, recall and accuracy.
+- Functional validation of conversational memory, citations, retrieval and refusal handling.
+- Locust load-testing script for simulating concurrent API users.
+
+## 6. Deployment & CI/CD
+
+**Containerization:** Docker and Docker Compose for local deployment.
+
+**AWS Infrastructure:**
+- ECS Fargate – Runs separate FastAPI and Streamlit services.
+- ECR – Stores Docker images.
+- Application Load Balancer – Routes UI and API traffic.
+- VPC, public/private subnets and security groups – Network isolation.
+- AWS Secrets Manager – Secure credential management.
+- CloudWatch – Container logs.
+
+**GitHub Actions CI/CD Pipeline**
+
+1. Code push or pull request triggers CI.
+2. Ruff performs linting and formatting checks.
+3. Pytest executes 42 automated tests.
+4. Successful CI triggers the CD workflow on configured deployment branches.
+5. Docker image is built, tagged with the Git commit SHA and pushed to ECR.
+6. ECS task definitions are updated.
+7. API and UI services are deployed separately.
+8. ECS service stability is checked after deployment.
+
+**Deployment Verification:**
+- `/health` – Application liveness check.
+- `/ready` – Dependency readiness checks for PostgreSQL, Redis, Qdrant, Gemini and Jina.
+- Container status and CloudWatch logs – Deployment diagnostics.
+
+## 7. Technology Stack
+
+| Category | Technologies |
+|---|---|
+| Language & Backend | Python, FastAPI |
+| Frontend | Streamlit |
+| Agent Orchestration | LangGraph, LangChain |
+| LLMs | Google Gemini, OpenAI GPT-5-mini (fallback) |
+| Embeddings & Reranking | Jina AI |
+| Vector Database | Qdrant |
+| Retrieval | BM25, Hybrid Search, RRF |
+| Guardrails | NeMo Guardrails |
+| Database & Caching | Neon PostgreSQL, Upstash Redis |
+| Evaluation | RAGAS, ranx |
+| Observability | Logfire, LangSmith, Prometheus |
+| Containerization | Docker, Docker Compose |
+| Cloud | AWS ECS Fargate, ECR, S3, ALB |
+| CI/CD & Testing | GitHub Actions, Pytest, Ruff, Locust |
+
+---
+
