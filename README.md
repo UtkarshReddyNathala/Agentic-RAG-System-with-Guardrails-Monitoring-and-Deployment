@@ -4,6 +4,22 @@ An enterprise-focused Agentic RAG system that answers questions from trusted doc
 
 Built using **FastAPI, LangGraph, Qdrant, Jina AI, Gemini, and NeMo Guardrails**, the system handles complex queries, retrieves relevant information, and generates grounded responses with citations.
 
+## Table of Contents
+
+- [Problem Statement](#problem-statement)
+- [Key Features](#key-features)
+- [System Architecture](#system-architecture)
+- [Working of the Project](#working-of-the-project)
+- [Retrieval Experiments and Final Selection](#retrieval-experiments-and-final-selection)
+- [End-to-End Answer Evaluation](#end-to-end-answer-evaluation)
+- [Production Evaluation](#production-evaluation)
+- [Automated Testing](#automated-testing)
+- [Security and Reliability](#security-and-reliability)
+- [Observability](#observability)
+- [Deployment](#deployment)
+- [Tech Stack](#tech-stack)
+- [Getting Started](#getting-started)
+
 ## Problem Statement
 
 Traditional RAG systems can struggle with:
@@ -70,7 +86,7 @@ flowchart TD
     classDef node fill:#E9E9FF,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
     class User,UI,API,Redis,Obs,Guard,Planner,Retriever,Responder,Jina,Qdrant,Neon,Gateway node
     style SYS fill:#ffffff,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
-
+```
 
 ## Working of the Project
 
@@ -108,8 +124,7 @@ flowchart LR
     classDef node fill:#E9E9FF,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
     class Docs,Loaders,Split,Proc,Emb,BM25,Qdrant node
     style ING fill:#ffffff,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
-
-
+```
 
 ### Dataset Overview
 
@@ -255,7 +270,9 @@ flowchart TD
     class Query,Planner,Hybrid,Meaning,Keyword,RRF,Swap,Rerank,Join,Responder node
     style RET fill:#ffffff,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
     style PART fill:none,stroke:#7B7BDB,stroke-width:1.5px,stroke-dasharray:6 4,color:#1F1F2E
-<badge color="success">Selected configuration</badge>
+```
+
+**Selected configuration**
 
 The final retrieval pipeline is:
 
@@ -336,12 +353,12 @@ The production implementation was separately evaluated using `notebooks/04_evals
 | Incorrect refusal of answerable questions | 0% |
 | Correct agent/tool routing | 100% |
 
-The 97% required evidence retrieval result comes from the production-code evaluation. It is separate from the 100% complete evidence result in the retrieval experiment; these are different evaluation runs.
+The 97% required-evidence retrieval result comes from the production-code evaluation. It is separate from the 100% complete-evidence result in the retrieval experiment; the figures come from different evaluation runs.
 
 ## Automated Testing
 
 - 42 Pytest test cases covering chunking, retrieval, agents, guardrails, authentication, rate limiting, and health checks.
-- Locust scripts are available for load testing.
+- Locust scripts are included for load testing; load-test results are not reported here.
 
 ## Security and Reliability
 
@@ -494,6 +511,3 @@ python -m evals.run_evals
 ```bash
 docker compose up --build
 ```
-
-
-
