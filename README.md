@@ -257,32 +257,33 @@ All keys are stored in AWS Secrets Manager (`scripts/02_create_aws_secrets.py` c
 
 # Enterprise Agentic RAG System
 
-An enterprise-focused Agentic RAG system that answers questions from trusted documents using hybrid retrieval, multi-agent orchestration, reranking, and safety guardrails.
+An enterprise-focused Agentic RAG system that answers questions from trusted documents using multi-agent orchestration, hybrid retrieval, reranking, and safety guardrails.
 
-Built with **FastAPI, LangGraph, Qdrant, Jina AI, Gemini, and NeMo Guardrails**, the system is designed to retrieve relevant information, handle complex queries, avoid unsupported answers, and provide reliable responses.
+Built using **FastAPI, LangGraph, Qdrant, Jina AI, Gemini, and NeMo Guardrails**, the system is designed to retrieve relevant information, handle complex queries, reduce unsupported answers, and provide reliable responses.
 
 ## Problem Statement
 
 Traditional RAG systems can struggle with:
-- Retrieving relevant information from large document collections.
-- Handling complex questions that require multiple retrieval steps.
-- Distinguishing useful documents from irrelevant or noisy content.
-- Producing accurate answers when the required information is unavailable.
-- Controlling unsafe inputs, prompt injection, and unsupported responses.
+- Finding relevant information across large document collections.
+- Answering complex questions that require information from multiple sections.
+- Distinguishing trusted documents from irrelevant or noisy content.
+- Handling questions whose answers are not present in the knowledge base.
+- Preventing prompt injection and unsafe inputs.
 
-This project addresses these challenges through hybrid retrieval, agent-based query processing, reranking, and guardrails.
+This project addresses these challenges through hybrid retrieval, query processing, agent-based orchestration, reranking, and safety guardrails.
 
 ## Key Features
 
 - **Multi-Agent Architecture:** Planner, Retriever, and Responder agents orchestrated using LangGraph.
-- **Hybrid Search:** Combines dense semantic search and sparse BM25 retrieval.
-- **Reciprocal Rank Fusion:** Combines results from multiple retrieval methods.
-- **Parent-Child Chunking:** Retrieves smaller relevant chunks while preserving their larger document context.
-- **Reranking:** Uses Jina Reranker to improve the relevance of retrieved sections.
-- **Query Processing:** Supports query rewriting, decomposition, and other retrieval strategies.
-- **Safety Guardrails:** Uses NeMo Guardrails to handle prompt injection, unsafe inputs, and inappropriate responses.
+- **Hybrid Search:** Combines dense semantic search with sparse BM25 retrieval.
+- **Reciprocal Rank Fusion:** Combines results from different retrieval methods.
+- **Parent-Child Chunking:** Searches smaller chunks while preserving their larger document context.
+- **Query Processing:** Uses query rewriting and question decomposition to improve retrieval.
+- **Reranking:** Uses Jina Reranker to prioritize relevant document sections.
+- **Trusted Document Filtering:** Restricts retrieval to trusted source documents.
+- **Safety Guardrails:** Uses NeMo Guardrails to handle prompt injection, jailbreak attempts, and unsafe responses.
 - **Conversation Checkpointing:** Maintains conversation state using PostgreSQL.
-- **Evaluation:** Uses RAGAS and custom metrics to evaluate retrieval and answer quality.
+- **Evaluation:** Uses RAGAS and custom metrics to measure retrieval and answer quality.
 - **Observability:** Tracks requests, agent execution, LLM calls, and application metrics.
 - **Cloud Deployment:** Containerized deployment on AWS ECS Fargate with CI/CD.
 
@@ -299,125 +300,239 @@ This project addresses these challenges through hybrid retrieval, agent-based qu
 The ingestion pipeline prepares documents for retrieval.
 
 1. **Document Loading:** Accepts PDF, HTML, TXT, DOCX, and PPTX files.
-2. **Text Extraction:** Extracts text and relevant document metadata.
+2. **Text Extraction:** Extracts document text and relevant metadata.
 3. **Parent-Child Chunking:** Splits documents into parent sections and smaller child chunks.
-   - Parent chunk size: 1,600 characters
-   - Parent overlap: 200 characters
-   - Child chunk size: 500 characters
-   - Child overlap: 50 characters
 4. **Embedding Generation:** Generates dense embeddings using Jina Embeddings v3 (1,024 dimensions).
-5. **Sparse Indexing:** Creates BM25 indexes for keyword-based retrieval.
+5. **Sparse Indexing:** Builds BM25 indexes for keyword-based retrieval.
 6. **Storage:** Stores vector representations and document information in Qdrant.
 
-The evaluation dataset contains 6 trusted documents and 57 noisy or unrelated documents to test retrieval quality.
+#### Dataset Overview
+
+The retrieval experiments used a collection containing trusted documents and noisy documents.
+
+| Dataset | Documents | Characters |
+|---|---:|---:|
+| Trusted documents (Kubernetes, Databricks) | 6 | 110,170 |
+| Noisy documents | 57 | 4,817,621 |
+| **Total** | **63** | **4,927,791** |
+
+#### Chunking Results
+
+| Chunking Stage | Chunks | Average Size | Largest Chunk |
+|---|---:|---:|---:|
+| Production paragraph splitter | 507 | 9,717 chars | 500,625 chars |
+| Parent chunks | 3,614 | 1,508 chars | 1,600 chars |
+| Child chunks | 14,267 | 389 chars | 500 chars |
+
+Parent-child configuration:
+- Parent chunk size: 1,600 characters
+- Parent overlap: 200 characters
+- Child chunk size: 500 characters
+- Child overlap: 50 characters
 
 ### 2. Query Processing Pipeline
 
 When a user submits a question, it passes through the following stages:
 
 1. **Input Guardrails:** Checks the query for unsafe content and prompt injection attempts.
-2. **Planner Agent:** Analyzes the question and determines the required retrieval steps.
-3. **Retriever Agent:** Executes the retrieval strategy and gathers relevant document sections.
-4. **Responder Agent:** Uses the retrieved context to generate a grounded response.
+2. **Planner Agent:** Understands the question and determines the required processing steps.
+3. **Retriever Agent:** Applies the selected retrieval strategy to find relevant document sections.
+4. **Responder Agent:** Generates an answer grounded in the retrieved context.
 5. **Output Guardrails:** Checks the generated response before returning it.
-6. **Response:** Returns the answer to the user while maintaining conversation state.
+6. **Response:** Returns the answer with supporting citations while maintaining conversation state.
 
 ### 3. Multi-Agent Architecture
 
-The system uses three agents coordinated through LangGraph.
+The system uses three specialized agents coordinated through LangGraph.
 
 | Agent | Responsibility |
 |---|---|
 | Planner | Understands the query and decides how it should be processed. |
 | Retriever | Executes retrieval operations and gathers relevant document context. |
-| Responder | Generates the final answer using the retrieved information. |
+| Responder | Generates the final answer using retrieved information. |
 
-The agents work together through a controlled workflow rather than processing every query as a single LLM call.
+The agents work together through a controlled workflow instead of handling every query through a single LLM call.
 
 ## Retrieval Experiments and Final Selection
 
-Multiple retrieval strategies were implemented and evaluated to identify a balance between retrieval quality, response accuracy, latency, and token usage.
+Retrieval strategies were evaluated using `notebooks/01_retrieval_experiments.ipynb`.
 
-### Techniques Explored
+The objective was to find a retrieval configuration that provides strong evidence retrieval and answer accuracy without unnecessarily increasing response time or LLM usage.
+
+### 1. Evaluation Dataset
+
+A 36-question golden dataset was created to evaluate different types of questions.
+
+| Question Type | Count |
+|---|---:|
+| Original questions | 15 |
+| Two-part questions | 6 |
+| Keyword-based questions | 5 |
+| Near-miss questions | 4 |
+| Paraphrased questions | 3 |
+| Unanswerable questions | 3 |
+| **Total** | **36** |
+
+The dataset contained 40 evidence phrases, all present in the trusted documents.
+
+### 2. Retrieval Techniques Tested
+
+The system started with basic vector search. Additional techniques were enabled one at a time to measure their individual contributions.
 
 - Basic Vector Search
-- Query Rewriting
+- Parent-Child Chunking
+- Hybrid Search (Dense Search + BM25)
+- Trusted Document Filtering
 - Question Decomposition
-- Hybrid Search
-- Reciprocal Rank Fusion (RRF)
-- Parent-Child Retrieval
-- Jina Reranking
+- Query Rewriting
 - Self-Query Retrieval
 - Multi-Query Retrieval
 - HyDE (Hypothetical Document Embeddings)
+- Jina Reranking
+- Reciprocal Rank Fusion (RRF)
 
-### Final Retrieval Pipeline
+### 3. Retrieval Quality Comparison
 
-The selected retrieval pipeline is:
+The following table shows how retrieval quality improved as techniques were added.
 
-**Dense Search + BM25 → Reciprocal Rank Fusion → Parent Section Retrieval → Jina Reranking → Top 5 Context Sections**
+| Configuration | Hit Rate | Recall | MRR | nDCG | Complete Evidence |
+|---|---:|---:|---:|---:|---:|
+| Baseline | 0.97 | 0.91 | 0.85 | 0.84 | 0.85 |
+| + Parent-Child | 1.00 | 0.95 | 0.88 | 0.87 | 0.91 |
+| + Hybrid Search | 1.00 | 0.97 | 0.87 | 0.88 | 0.94 |
+| + Trusted Documents | 1.00 | 0.97 | 0.87 | 0.88 | 0.94 |
+| **+ Decomposition (Final)** | **1.00** | **1.00** | **0.88** | **0.91** | **1.00** |
+| + Self-Query | 0.97 | 0.97 | 0.88 | 0.90 | 0.97 |
+| + Multi-Query and HyDE | 0.97 | 0.97 | 0.88 | 0.90 | 0.97 |
 
-Configuration:
-- Dense embeddings: Jina Embeddings v3
-- Sparse retrieval: BM25
-- RRF constant: 60
-- Candidate parent sections: Up to 15
-- Reranking: Jina Reranker
-- Final context: Top 5 sections
-- Maximum context size: 25,000 characters
+The final configuration achieved complete evidence retrieval for all 36 questions.
 
-The final pipeline was selected because it provides strong retrieval quality with lower latency and fewer LLM calls than using every retrieval technique together.
+### 4. Retrieval Cost Comparison
 
-### Retrieval Experiment Results
+Retrieval-only measurements, without generating the final answer:
 
-Evaluated using a dataset of 36 questions.
+| Configuration | Median Time | p95 Time | LLM Calls | LLM Tokens |
+|---|---:|---:|---:|---:|
+| Baseline | 2.29s | 3.91s | 1.00 | 63 |
+| + Parent-Child | 1.48s | 7.01s | 1.00 | 63 |
+| + Hybrid Search | 1.49s | 4.58s | 1.00 | 63 |
+| + Trusted Documents | 1.49s | 2.39s | 1.00 | 63 |
+| **+ Decomposition (Final)** | **2.35s** | **4.15s** | **2.19** | **148** |
+| + Self-Query | 3.29s | 5.69s | 3.39 | 394 |
+| + Multi-Query and HyDE | 6.46s | 11.97s | 5.78 | 695 |
+
+### 5. Final Retrieval Strategy
+
+<badge color="success">Selected configuration</badge>
+
+The final retrieval pipeline uses:
+
+**Parent-Child Chunking → Hybrid Search (Dense Vector Search + BM25) → RRF → Trusted Document Filtering → Question Decomposition and Query Rewriting → Jina Reranking → Grounded Answer Generation with Citations**
+
+The selection was based on a predefined rule: choose the fastest configuration within 0.03 of the best result for both complete evidence retrieval and MRR.
+
+Configurations 5, 6, and 7 met this condition. Configuration 5, using question decomposition, was the fastest.
+
+**Why this configuration was selected:**
+
+- Achieved 100% complete evidence retrieval.
+- Achieved the best retrieval recall of 1.00.
+- Maintained strong ranking quality with an MRR of 0.88.
+- Required fewer LLM calls than enabling every retrieval technique.
+- Avoided the additional latency and token usage introduced by self-query, multi-query, and HyDE.
+
+Self-query, multi-query, and HyDE were tested but excluded from the final configuration because they increased processing cost without improving retrieval results.
+
+## Answer Quality and End-to-End Results
+
+The final retrieval configuration was also evaluated on complete question-to-answer performance using RAGAS.
+
+### 1. Basic RAG vs Final Pipeline vs All Techniques
 
 | Metric | Basic RAG | Final Pipeline | All Techniques |
 |---|---:|---:|---:|
-| All evidence found | 85% | 100% | 97% |
-| Factual correctness | 0.58 | 0.68 | 0.67 |
-| Unanswerable questions correctly refused | 2/3 | 3/3 | 3/3 |
-| Answerable questions wrongly refused | 9% | 0% | 3% |
-| Median response time | 3.2s | 3.2s | 7.9s |
-| LLM calls per question | 2.0 | 3.2 | 6.8 |
-| LLM tokens per question | 3,953 | 2,430 | 2,928 |
+| Questions with all evidence found | 85% | **100%** | 97% |
+| Factual correctness | 0.58 | **0.68** | 0.67 |
+| Unanswerable questions correctly refused | 2/3 | **3/3** | 3/3 |
+| Answerable questions wrongly refused | 9% | **0%** | 3% |
+| Median response time | 3.20s | **3.20s** | 7.91s |
+| p95 response time | 5.05s | **5.33s** | 12.81s |
+| LLM calls per question | 2.00 | **3.19** | 6.78 |
+| LLM tokens per question | 3,953 | **2,430** | 2,928 |
+| Text sent to LLM | 14,531 chars | **8,398 chars** | 8,070 chars |
 
-**Why the Final Pipeline was selected:**
+### 2. Final Pipeline Improvements
 
-- Achieved 100% evidence retrieval in the experiment.
-- Improved factual correctness from 0.58 to 0.68.
-- Correctly refused all tested unanswerable questions.
-- Maintained the same median response time as Basic RAG.
-- Used approximately 39% fewer LLM tokens than Basic RAG.
-- Required fewer LLM calls and less time than the All Techniques configuration.
+Compared with Basic RAG, the final pipeline:
 
-## Evaluation and Testing
+- Increased complete evidence retrieval from 85% to 100%.
+- Improved factual correctness from 0.58 to 0.68, approximately a 17% relative improvement.
+- Improved correct refusal of unanswerable questions from 2/3 to 3/3.
+- Reduced incorrect refusals of answerable questions from 9% to 0%.
+- Used approximately 39% fewer LLM tokens.
+- Reduced the text sent to the LLM by approximately 42%.
+- Maintained the same median response time of 3.20 seconds.
 
-The system was evaluated using RAGAS and custom evaluation metrics.
+Compared with enabling every retrieval technique:
 
-### Evaluation Metrics
+- Reduced median response time from 7.91s to 3.20s, approximately 60% faster.
+- Reduced LLM calls from 6.78 to 3.19 per question, approximately 53% fewer.
+- Improved complete evidence retrieval from 97% to 100%.
+
+**The final pipeline was selected because it balances retrieval quality, response time, and LLM usage instead of enabling every available technique.**
+
+### 3. Answer Quality by Question Type
+
+Factual correctness scores for each question category:
+
+| Question Type | Basic RAG | All Techniques | Final Pipeline |
+|---|---:|---:|---:|
+| Two-part | 0.50 | 0.81 | **0.88** |
+| Near-miss | 0.41 | 0.67 | **0.84** |
+| Original | 0.60 | 0.63 | 0.63 |
+| Paraphrase | 0.71 | 0.87 | 0.71 |
+| Keyword | 0.68 | 0.50 | 0.43 |
+
+The final pipeline improved factual correctness notably for two-part and near-miss questions.
+
+One limitation observed was the lower factual correctness score for keyword questions. Although the required evidence was retrieved, the shorter cited answers were sometimes scored lower against longer reference answers.
+
+## Production Evaluation
+
+The production implementation was separately evaluated using `notebooks/04_evals.ipynb`.
+
+| Metric | Baseline | All Techniques | Final Pipeline |
+|---|---:|---:|---:|
+| Complete evidence retrieval | 85% | 97% | **100%** |
+| Hit Rate | 0.97 | 0.97 | **1.00** |
+| MRR | 0.85 | 0.88 | **0.88** |
+| Factual Correctness | 0.58 | 0.67 | **0.68** |
+| Faithfulness | 0.99 | 0.99 | **1.00** |
+| Correct refusal | 2/3 | 3/3 | **3/3** |
+| Incorrect refusal of answerable questions | 9% | 3% | **0%** |
+
+The production evaluation also recorded:
+- **97% required evidence retrieval** in the production-code evaluation.
+- **1.00 faithfulness**, with generated claims supported by sources.
+- **3 out of 3 unanswerable questions correctly refused.**
+- **100% correct agent/tool routing.**
+
+The 97% production-code evidence retrieval result is separate from the 100% complete evidence result in the retrieval experiment. They come from different evaluation runs and should not be treated as the same measurement.
+
+## Evaluation Metrics
+
+The system uses RAGAS and custom metrics:
 
 | Metric | Purpose |
 |---|---|
-| Faithfulness | Measures whether answers are supported by retrieved context. |
+| Faithfulness | Checks whether generated claims are supported by retrieved context. |
 | Answer Relevancy | Measures how relevant the answer is to the question. |
 | Context Precision | Measures the relevance of retrieved context. |
 | Context Recall | Measures whether the required information was retrieved. |
-| Answer Correctness | Measures the correctness of generated answers. |
+| Answer Correctness | Evaluates factual correctness against reference answers. |
 | Tool Correctness | Uses Jaccard similarity to compare expected and actual tool outputs. |
 
-### Evaluation Results
-
-The production evaluation achieved:
-
-| Metric | Result |
-|---|---:|
-| Required evidence retrieval | 97% |
-| Faithfulness | 1.00 |
-| Unanswerable questions correctly refused | 3/3 |
-| Correct agent/tool routing | 100% |
-
-### Automated Testing
+## Automated Testing
 
 - 42 Pytest test cases covering core application functionality.
 - Tests cover chunking, retrieval, agents, guardrails, authentication, rate limiting, and health checks.
@@ -445,7 +560,7 @@ The application uses:
 - **Logfire:** Application logging and tracing.
 - **Prometheus:** Collects application performance metrics.
 
-Key metrics include:
+Key metrics:
 - `rag_requests_total`
 - `rag_request_duration_seconds`
 - `guardrails_blocks_total`
@@ -531,7 +646,7 @@ LOGFIRE_TOKEN=
 LANGSMITH_API_KEY=
 ```
 
-Add the credentials required by the services you have configured. Optional integrations can be left unset when not being used.
+Add the credentials required by the services configured in your environment.
 
 ### 3. Install Dependencies
 
@@ -551,7 +666,7 @@ python -m app.ingestion.processor DATA --wipe
 uvicorn app.main:app --host 0.0.0.0 --port 8080
 ```
 
-The FastAPI backend will be available at:
+Backend:
 
 ```text
 http://localhost:8080
@@ -565,7 +680,7 @@ Open a separate terminal and run:
 streamlit run ui/app.py
 ```
 
-The frontend will be available at:
+Frontend:
 
 ```text
 http://localhost:8501
@@ -573,7 +688,7 @@ http://localhost:8501
 
 ### 7. Run Evaluation
 
-With the backend running, execute:
+With the backend running:
 
 ```bash
 python -m evals.run_evals
@@ -586,16 +701,5 @@ docker compose up --build
 ```
 
 ---
-
-## Project Highlights
-
-- Built an agent-based RAG workflow using LangGraph with three specialized agents.
-- Combined dense and sparse retrieval using Reciprocal Rank Fusion.
-- Improved retrieval quality using parent-child chunking and Jina reranking.
-- Evaluated multiple retrieval strategies using a 36-question benchmark.
-- Achieved 100% evidence retrieval in the selected retrieval experiment.
-- Achieved 1.00 faithfulness in the production evaluation.
-- Implemented guardrails, authentication, rate limiting, and conversation checkpointing.
-- Deployed separate API and frontend services on AWS ECS Fargate.
 
 
