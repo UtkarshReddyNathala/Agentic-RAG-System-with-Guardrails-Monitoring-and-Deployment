@@ -22,14 +22,15 @@ Built using **FastAPI, LangGraph, Qdrant, Jina AI, Gemini, and NeMo Guardrails**
 
 ## Problem Statement
 
-Traditional RAG systems can struggle with:
-- Retrieving relevant information from large document collections.
-- Answering complex questions requiring information from multiple sections.
-- Distinguishing trusted documents from irrelevant or noisy content.
-- Handling questions whose answers are not present in the knowledge base.
-- Preventing prompt injection and unsafe inputs.
+Traditional RAG systems face challenges such as:
 
-This project addresses these challenges through hybrid retrieval, query processing, agent-based orchestration, reranking, and safety guardrails.
+- **Retrieval:** Finding relevant information from large document collections.
+- **Complex Queries:** Answering questions that require information from multiple sections.
+- **Noisy Data:** Distinguishing trusted documents from irrelevant content.
+- **Unanswerable Questions:** Avoiding answers when information is missing.
+- **Security:** Preventing prompt injection and unsafe responses.
+
+This project addresses these challenges through hybrid retrieval, multi-agent orchestration, reranking, and safety guardrails.
 
 ## Key Features
 
@@ -282,8 +283,8 @@ The selection followed a predefined rule: choose the fastest configuration withi
 Configurations 5, 6, and 7 met this condition. Configuration 5, using question decomposition, was the fastest.
 
 **Why this configuration was selected:**
-- Achieved 100% complete evidence retrieval and 1.00 recall.
-- Maintained strong ranking quality with an MRR of 0.88.
+- Achieved **100%** complete evidence retrieval and **1.00** recall.
+- Maintained strong ranking quality with an MRR of **0.88**.
 - Required fewer LLM calls than enabling every retrieval technique.
 - Avoided the additional latency and token usage introduced by self-query, multi-query, and HyDE.
 
