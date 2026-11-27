@@ -136,136 +136,19 @@ flowchart TD
     style PART fill:none,stroke:#7B7BDB,stroke-width:1.5px,stroke-dasharray:6 4,color:#1F1F2E
 ```
 
----
 
-## Key Design Decisions
-
-| Decision | Why |
-|---|---|
-| **Parent-child chunks** (search 500-character pieces, send their 1,600-character parent to the LLM) | Small pieces match questions closely; the parent gives the LLM full context |
-| **Hybrid search** (meaning + BM25 keywords, merged with reciprocal rank fusion) | Meaning search misses exact terms like `batch/v1` or `./hack/vpa-up.sh`; keyword search catches them |
-| **Trusted-documents filter** on every search | The 57 noisy documents can never reach an answer |
-| **Question splitting** (decomposition) | Two-part questions get one search per part, so neither part is lost |
-| **Jina reranker** | Picks the 5 best sections per part from 15 candidates |
-| **Grounded prompt with refusal** | The LLM answers only from numbered sources and says "I don't know based on the documents." otherwise |
-| **LLM gateway** (`app/gateway/`) | One place for every LLM call: retries short failures, then switches to the OpenAI backup |
-| **Guardrails before the agent** | Attacks are stopped before any search or LLM spend |
-| **Embedding fallback** | If the Jina API is down, a local `mxbai-embed-large-v1` model takes over |
-| **Rate limiting with Upstash Redis** | Each user (IP address) gets 20 requests a minute; the counts live in Redis, so every running copy of the API shares them (kept in memory if Redis is down) |
-| **Production safety** | Optional bearer-token auth, `/health` and `/ready` checks |
-
----
-
-## Results: Basic RAG vs Advanced RAG
-
-`notebooks/01_retrieval_experiments.ipynb` started from basic vector search and turned on one technique at a time,
-measuring each on a 36-question golden dataset (standard, two-part, keyword, near-miss, paraphrase and
-unanswerable questions). Self-query, multi-query and HyDE were also tested and left out: they added LLM calls and
-time without better results.
-
-| | Basic RAG | **Final pipeline** | Every technique on |
-|---|---|---|---|
-| Questions with all needed evidence found | 85% | **100%** | 97% |
-| Answer accuracy (RAGAS factual correctness) | 0.58 | **0.68** | 0.67 |
-| Unanswerable questions refused | 2 of 3 | **3 of 3** | 3 of 3 |
-| Real questions wrongly refused | 9% | **0%** | 3% |
-| Median time per question | 3.2 s | **3.2 s** | 7.9 s |
-| LLM calls per question | 2.0 | **3.2** | 6.8 |
-| LLM tokens per question | 3,953 | **2,430** | 2,928 |
-
-**In short, the final pipeline:**
-
-- finds all the needed evidence for **every** question (up from 85%) and gives **17% more accurate** answers;
-- uses **39% fewer LLM tokens** than basic RAG, because it sends 42% less text to the LLM;
-- runs at the **same speed** as basic RAG, and is **60% faster with 53% fewer LLM calls** than turning every
-  technique on.
-
-The production code was then tested on the same questions (`notebooks/04_evals.ipynb`): 97% of questions with all
-evidence found, faithfulness 1.00 (every claim backed by a source), 3 of 3 unanswerable questions refused, and
-100% of messages sent down the right path.
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Agent orchestration | LangGraph |
-| LLM | Google Gemini `gemini-3.5-flash-lite`, OpenAI `gpt-5-mini` as backup |
-| Guardrails | NeMo Guardrails |
-| Vector database | Qdrant Cloud (dense + BM25 sparse vectors) |
-| Embeddings and reranking | Jina AI `jina-embeddings-v3`, `jina-reranker-v3` |
-| Memory and rate limits | Neon serverless Postgres, Upstash Redis |
-| Observability | Pydantic Logfire, LangSmith, Prometheus |
-| Evaluation | RAGAS (Gemini judge), ranx retrieval metrics |
-| API and UI | FastAPI, Streamlit |
-| Deployment | Docker, AWS ECS Fargate, GitHub Actions |
-
----
-
-## Getting Started
-
-1. Install: `pip install -r requirements.txt`
-2. Open `.env` and replace every *fill your ... here* text with your own key (Gemini, Jina, Qdrant, Neon, Upstash
-   are required; OpenAI, Logfire and LangSmith are optional and can stay empty).
-3. Index the documents: `python -m app.ingestion.processor DATA --wipe`
-4. Start the API and UI: `uvicorn app.main:app --port 8000` and `streamlit run ui/app.py`
-
----
-
-## Deployment
-
-The API and UI run as two containers on **AWS ECS Fargate**, built from one `Dockerfile`.
-GitHub Actions runs lint and tests on every push (CI), then builds the image, pushes it to ECR and deploys (CD).
-All keys are stored in AWS Secrets Manager (`scripts/02_create_aws_secrets.py` creates them from `.env`).
-
----
-
-## Testing
-
-- **Unit tests:** 42 tests (`pytest tests/`) cover chunking, hybrid search, the agent nodes, the LLM backup,
-  guardrails, auth, rate limiting and health checks, with no live services needed.
-- **Evaluation:** `python -m evals.run_evals` (or `streamlit run evals/app.py`) scores the running API on the golden
-  dataset.
-- **Notebooks:** `02_guardrails` tests the safety rules, `03_llm_gateway` the retries and backup, `04_evals` the
-  production pipeline, and `01_retrieval_experiments` the comparison behind the final design.
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  
 
 # Enterprise Agentic RAG System
 
 An enterprise-focused Agentic RAG system that answers questions from trusted documents using multi-agent orchestration, hybrid retrieval, reranking, and safety guardrails.
 
-Built using **FastAPI, LangGraph, Qdrant, Jina AI, Gemini, and NeMo Guardrails**, the system is designed to retrieve relevant information, handle complex queries, reduce unsupported answers, and provide reliable responses.
+Built using **FastAPI, LangGraph, Qdrant, Jina AI, Gemini, and NeMo Guardrails**, the system handles complex queries, retrieves relevant information, and generates grounded responses with citations.
 
 ## Problem Statement
 
 Traditional RAG systems can struggle with:
-- Finding relevant information across large document collections.
-- Answering complex questions that require information from multiple sections.
+- Retrieving relevant information from large document collections.
+- Answering complex questions requiring information from multiple sections.
 - Distinguishing trusted documents from irrelevant or noisy content.
 - Handling questions whose answers are not present in the knowledge base.
 - Preventing prompt injection and unsafe inputs.
@@ -278,13 +161,12 @@ This project addresses these challenges through hybrid retrieval, query processi
 - **Hybrid Search:** Combines dense semantic search with sparse BM25 retrieval.
 - **Reciprocal Rank Fusion:** Combines results from different retrieval methods.
 - **Parent-Child Chunking:** Searches smaller chunks while preserving their larger document context.
-- **Query Processing:** Uses query rewriting and question decomposition to improve retrieval.
+- **Query Processing:** Uses query rewriting and question decomposition.
 - **Reranking:** Uses Jina Reranker to prioritize relevant document sections.
 - **Trusted Document Filtering:** Restricts retrieval to trusted source documents.
 - **Safety Guardrails:** Uses NeMo Guardrails to handle prompt injection, jailbreak attempts, and unsafe responses.
 - **Conversation Checkpointing:** Maintains conversation state using PostgreSQL.
-- **Evaluation:** Uses RAGAS and custom metrics to measure retrieval and answer quality.
-- **Observability:** Tracks requests, agent execution, LLM calls, and application metrics.
+- **Evaluation and Observability:** Uses RAGAS, custom metrics, LangSmith, Logfire, and Prometheus.
 - **Cloud Deployment:** Containerized deployment on AWS ECS Fargate with CI/CD.
 
 ## System Architecture
@@ -306,9 +188,9 @@ The ingestion pipeline prepares documents for retrieval.
 5. **Sparse Indexing:** Builds BM25 indexes for keyword-based retrieval.
 6. **Storage:** Stores vector representations and document information in Qdrant.
 
-#### Dataset Overview
+### Dataset Overview
 
-The retrieval experiments used a collection containing trusted documents and noisy documents.
+The retrieval experiments used 6 trusted documents and 57 noisy or unrelated documents.
 
 | Dataset | Documents | Characters |
 |---|---:|---:|
@@ -316,7 +198,7 @@ The retrieval experiments used a collection containing trusted documents and noi
 | Noisy documents | 57 | 4,817,621 |
 | **Total** | **63** | **4,927,791** |
 
-#### Chunking Results
+### Chunking Results
 
 | Chunking Stage | Chunks | Average Size | Largest Chunk |
 |---|---:|---:|---:|
@@ -332,7 +214,7 @@ Parent-child configuration:
 
 ### 2. Query Processing Pipeline
 
-When a user submits a question, it passes through the following stages:
+When a user submits a question:
 
 1. **Input Guardrails:** Checks the query for unsafe content and prompt injection attempts.
 2. **Planner Agent:** Understands the question and determines the required processing steps.
@@ -351,13 +233,11 @@ The system uses three specialized agents coordinated through LangGraph.
 | Retriever | Executes retrieval operations and gathers relevant document context. |
 | Responder | Generates the final answer using retrieved information. |
 
-The agents work together through a controlled workflow instead of handling every query through a single LLM call.
-
 ## Retrieval Experiments and Final Selection
 
 Retrieval strategies were evaluated using `notebooks/01_retrieval_experiments.ipynb`.
 
-The objective was to find a retrieval configuration that provides strong evidence retrieval and answer accuracy without unnecessarily increasing response time or LLM usage.
+The objective was to identify a configuration that provides strong evidence retrieval and answer accuracy without unnecessarily increasing response time or LLM usage.
 
 ### 1. Evaluation Dataset
 
@@ -393,8 +273,6 @@ The system started with basic vector search. Additional techniques were enabled 
 
 ### 3. Retrieval Quality Comparison
 
-The following table shows how retrieval quality improved as techniques were added.
-
 | Configuration | Hit Rate | Recall | MRR | nDCG | Complete Evidence |
 |---|---:|---:|---:|---:|---:|
 | Baseline | 0.97 | 0.91 | 0.85 | 0.84 | 0.85 |
@@ -405,11 +283,9 @@ The following table shows how retrieval quality improved as techniques were adde
 | + Self-Query | 0.97 | 0.97 | 0.88 | 0.90 | 0.97 |
 | + Multi-Query and HyDE | 0.97 | 0.97 | 0.88 | 0.90 | 0.97 |
 
-The final configuration achieved complete evidence retrieval for all 36 questions.
-
 ### 4. Retrieval Cost Comparison
 
-Retrieval-only measurements, without generating the final answer:
+These measurements cover retrieval only, without generating the final answer.
 
 | Configuration | Median Time | p95 Time | LLM Calls | LLM Tokens |
 |---|---:|---:|---:|---:|
@@ -425,27 +301,25 @@ Retrieval-only measurements, without generating the final answer:
 
 <badge color="success">Selected configuration</badge>
 
-The final retrieval pipeline uses:
+The final retrieval pipeline is:
 
 **Parent-Child Chunking → Hybrid Search (Dense Vector Search + BM25) → RRF → Trusted Document Filtering → Question Decomposition and Query Rewriting → Jina Reranking → Grounded Answer Generation with Citations**
 
-The selection was based on a predefined rule: choose the fastest configuration within 0.03 of the best result for both complete evidence retrieval and MRR.
+The selection followed a predefined rule: choose the fastest configuration within 0.03 of the best result for both complete evidence retrieval and MRR.
 
 Configurations 5, 6, and 7 met this condition. Configuration 5, using question decomposition, was the fastest.
 
 **Why this configuration was selected:**
-
-- Achieved 100% complete evidence retrieval.
-- Achieved the best retrieval recall of 1.00.
+- Achieved 100% complete evidence retrieval and 1.00 recall.
 - Maintained strong ranking quality with an MRR of 0.88.
 - Required fewer LLM calls than enabling every retrieval technique.
 - Avoided the additional latency and token usage introduced by self-query, multi-query, and HyDE.
 
-Self-query, multi-query, and HyDE were tested but excluded from the final configuration because they increased processing cost without improving retrieval results.
+Self-query, multi-query, and HyDE were tested but excluded because they increased processing cost without improving retrieval results.
 
-## Answer Quality and End-to-End Results
+## End-to-End Answer Evaluation
 
-The final retrieval configuration was also evaluated on complete question-to-answer performance using RAGAS.
+The complete question-to-answer pipeline was evaluated using RAGAS.
 
 ### 1. Basic RAG vs Final Pipeline vs All Techniques
 
@@ -461,13 +335,12 @@ The final retrieval configuration was also evaluated on complete question-to-ans
 | LLM tokens per question | 3,953 | **2,430** | 2,928 |
 | Text sent to LLM | 14,531 chars | **8,398 chars** | 8,070 chars |
 
-### 2. Final Pipeline Improvements
+### 2. Key Improvements
 
 Compared with Basic RAG, the final pipeline:
 
 - Increased complete evidence retrieval from 85% to 100%.
 - Improved factual correctness from 0.58 to 0.68, approximately a 17% relative improvement.
-- Improved correct refusal of unanswerable questions from 2/3 to 3/3.
 - Reduced incorrect refusals of answerable questions from 9% to 0%.
 - Used approximately 39% fewer LLM tokens.
 - Reduced the text sent to the LLM by approximately 42%.
@@ -479,11 +352,7 @@ Compared with enabling every retrieval technique:
 - Reduced LLM calls from 6.78 to 3.19 per question, approximately 53% fewer.
 - Improved complete evidence retrieval from 97% to 100%.
 
-**The final pipeline was selected because it balances retrieval quality, response time, and LLM usage instead of enabling every available technique.**
-
-### 3. Answer Quality by Question Type
-
-Factual correctness scores for each question category:
+### 3. Factual Correctness by Question Type
 
 | Question Type | Basic RAG | All Techniques | Final Pipeline |
 |---|---:|---:|---:|
@@ -495,47 +364,27 @@ Factual correctness scores for each question category:
 
 The final pipeline improved factual correctness notably for two-part and near-miss questions.
 
-One limitation observed was the lower factual correctness score for keyword questions. Although the required evidence was retrieved, the shorter cited answers were sometimes scored lower against longer reference answers.
+One limitation was the lower factual correctness score for keyword questions. Although the required evidence was retrieved, shorter cited answers were sometimes scored lower against longer reference answers.
 
 ## Production Evaluation
 
 The production implementation was separately evaluated using `notebooks/04_evals.ipynb`.
 
-| Metric | Baseline | All Techniques | Final Pipeline |
-|---|---:|---:|---:|
-| Complete evidence retrieval | 85% | 97% | **100%** |
-| Hit Rate | 0.97 | 0.97 | **1.00** |
-| MRR | 0.85 | 0.88 | **0.88** |
-| Factual Correctness | 0.58 | 0.67 | **0.68** |
-| Faithfulness | 0.99 | 0.99 | **1.00** |
-| Correct refusal | 2/3 | 3/3 | **3/3** |
-| Incorrect refusal of answerable questions | 9% | 3% | **0%** |
+| Metric | Result |
+|---|---:|
+| Required evidence retrieval | 97% |
+| Hit Rate | 1.00 |
+| MRR | 0.88 |
+| Faithfulness | 1.00 |
+| Correct refusal of unanswerable questions | 3/3 |
+| Incorrect refusal of answerable questions | 0% |
+| Correct agent/tool routing | 100% |
 
-The production evaluation also recorded:
-- **97% required evidence retrieval** in the production-code evaluation.
-- **1.00 faithfulness**, with generated claims supported by sources.
-- **3 out of 3 unanswerable questions correctly refused.**
-- **100% correct agent/tool routing.**
-
-The 97% production-code evidence retrieval result is separate from the 100% complete evidence result in the retrieval experiment. They come from different evaluation runs and should not be treated as the same measurement.
-
-## Evaluation Metrics
-
-The system uses RAGAS and custom metrics:
-
-| Metric | Purpose |
-|---|---|
-| Faithfulness | Checks whether generated claims are supported by retrieved context. |
-| Answer Relevancy | Measures how relevant the answer is to the question. |
-| Context Precision | Measures the relevance of retrieved context. |
-| Context Recall | Measures whether the required information was retrieved. |
-| Answer Correctness | Evaluates factual correctness against reference answers. |
-| Tool Correctness | Uses Jaccard similarity to compare expected and actual tool outputs. |
+The 97% required evidence retrieval result comes from the production-code evaluation. It is separate from the 100% complete evidence result in the retrieval experiment; these are different evaluation runs.
 
 ## Automated Testing
 
-- 42 Pytest test cases covering core application functionality.
-- Tests cover chunking, retrieval, agents, guardrails, authentication, rate limiting, and health checks.
+- 42 Pytest test cases covering chunking, retrieval, agents, guardrails, authentication, rate limiting, and health checks.
 - Locust scripts are available for load testing.
 
 ## Security and Reliability
@@ -553,8 +402,6 @@ Health endpoints:
 - `/ready` – Checks dependencies including PostgreSQL, Redis, Qdrant, Gemini, and Jina.
 
 ## Observability
-
-The application uses:
 
 - **LangSmith:** Tracks LLM calls, agent execution, and traces.
 - **Logfire:** Application logging and tracing.
@@ -666,11 +513,7 @@ python -m app.ingestion.processor DATA --wipe
 uvicorn app.main:app --host 0.0.0.0 --port 8080
 ```
 
-Backend:
-
-```text
-http://localhost:8080
-```
+Backend: `http://localhost:8080`
 
 ### 6. Start the Frontend
 
@@ -680,11 +523,7 @@ Open a separate terminal and run:
 streamlit run ui/app.py
 ```
 
-Frontend:
-
-```text
-http://localhost:8501
-```
+Frontend: `http://localhost:8501`
 
 ### 7. Run Evaluation
 
@@ -700,6 +539,5 @@ python -m evals.run_evals
 docker compose up --build
 ```
 
----
 
 
