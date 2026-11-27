@@ -433,81 +433,43 @@ GitHub Actions automates deployment:
 | CI/CD | GitHub Actions |
 | Code Quality | Ruff |
 
+
 ## Getting Started
 
-### 1. Clone the Repository
+1. **Clone the repository**
+   ```bash
+   git clone <your-repository-url>
+   cd <repository-folder>
+   ```
 
-```bash
-git clone <your-repository-url>
-cd <repository-folder>
-```
+2. **Configure environment**
 
-### 2. Configure Environment Variables
+   Create a `.env` file in the project root and fill in the required credentials.
 
-Create a `.env` file in the project root.
+3. **Install dependencies**
 
-```env
-GEMINI_API_KEY=
-JINA_API_KEY=
+   Install dependencies using the package manager configured in `pyproject.toml`.
 
-QDRANT_URL=
-QDRANT_API_KEY=
+4. **Ingest documents**
+   ```bash
+   python -m app.ingestion.processor DATA --wipe
+   ```
 
-NEON_DB_URL=
+5. **Start the application** (in separate terminals)
+   ```bash
+   uvicorn app.main:app --host 0.0.0.0 --port 8080
+   streamlit run ui/app.py
+   ```
 
-UPSTASH_REDIS_REST_URL=
-UPSTASH_REDIS_REST_TOKEN=
+   - API: `http://localhost:8080`
+   - Frontend: `http://localhost:8501`
 
-RAG_API_KEY=
+6. **Run evaluation**
+   ```bash
+   python -m evals.run_evals
+   ```
 
-# Optional
-OPENAI_API_KEY=
-LOGFIRE_TOKEN=
-LANGSMITH_API_KEY=
-```
-
-Add the credentials required by the services configured in your environment.
-
-### 3. Install Dependencies
-
-Install the project dependencies using the package manager configured in `pyproject.toml`.
-
-### 4. Ingest Documents
-
-Place your documents inside the `DATA` directory and run:
-
-```bash
-python -m app.ingestion.processor DATA --wipe
-```
-
-### 5. Start the Backend
-
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8080
-```
-
-Backend: `http://localhost:8080`
-
-### 6. Start the Frontend
-
-Open a separate terminal and run:
-
-```bash
-streamlit run ui/app.py
-```
-
-Frontend: `http://localhost:8501`
-
-### 7. Run Evaluation
-
-With the backend running:
-
-```bash
-python -m evals.run_evals
-```
-
-### 8. Run Using Docker
-
-```bash
-docker compose up --build
-```
+   **Alternatively, run with Docker:**
+   ```bash
+   docker compose up --build
+   ```
