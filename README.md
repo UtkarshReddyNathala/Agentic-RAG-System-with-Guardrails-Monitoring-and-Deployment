@@ -1,36 +1,35 @@
-# Enterprise Agentic RAG (Scalable Pipeline)
+# Enterprise Agentic RAG System
 
-A question-answering assistant for technical documentation, built with **LangGraph**, **Google Gemini**,
-**Qdrant** and **Jina AI**. It answers Kubernetes and Databricks questions from trusted documents, cites its
-sources, remembers the conversation, and says "I don't know" when the documents don't hold the answer.
+An enterprise-focused Agentic RAG system that answers questions from trusted documents using multi-agent orchestration, hybrid retrieval, reranking, and safety guardrails.
 
----
+Built using **FastAPI, LangGraph, Qdrant, Jina AI, Gemini, and NeMo Guardrails**, the system handles complex queries, retrieves relevant information, and generates grounded responses with citations.
 
-## Problem
+## Problem Statement
 
-Technical knowledge is spread across long manuals, HTML pages, slide decks and PDFs. Finding one command or setting
-is slow, and a general chatbot will guess. The knowledge base also holds unrelated "noisy" documents
-(57 noisy files next to 6 trusted ones) that must never end up in an answer.
+Traditional RAG systems can struggle with:
+- Retrieving relevant information from large document collections.
+- Answering complex questions requiring information from multiple sections.
+- Distinguishing trusted documents from irrelevant or noisy content.
+- Handling questions whose answers are not present in the knowledge base.
+- Preventing prompt injection and unsafe inputs.
 
-## Solution
+This project addresses these challenges through hybrid retrieval, query processing, agent-based orchestration, reranking, and safety guardrails.
 
-An agentic RAG pipeline that:
+## Key Features
 
-- blocks jailbreak, prompt-injection and off-topic messages before they reach the pipeline;
-- splits questions that ask two things and searches for each part separately;
-- searches only trusted documents, by meaning **and** by exact keywords;
-- answers only from what it found, with a source number after each sentence, and refuses when the answer isn't there;
-- keeps memory per user, so follow-up questions work.
+- **Multi-Agent Architecture:** Planner, Retriever, and Responder agents orchestrated using LangGraph.
+- **Hybrid Search:** Combines dense semantic search with sparse BM25 retrieval.
+- **Reciprocal Rank Fusion:** Combines results from different retrieval methods.
+- **Parent-Child Chunking:** Searches smaller chunks while preserving their larger document context.
+- **Query Processing:** Uses query rewriting and question decomposition.
+- **Reranking:** Uses Jina Reranker to prioritize relevant document sections.
+- **Trusted Document Filtering:** Restricts retrieval to trusted source documents.
+- **Safety Guardrails:** Uses NeMo Guardrails to handle prompt injection, jailbreak attempts, and unsafe responses.
+- **Conversation Checkpointing:** Maintains conversation state using PostgreSQL.
+- **Evaluation and Observability:** Uses RAGAS, custom metrics, LangSmith, Logfire, and Prometheus.
+- **Cloud Deployment:** Containerized deployment on AWS ECS Fargate with CI/CD.
 
----
-
-## Architecture
-
-The project has two parts. **Ingestion** runs once, offline, and fills the vector database. The **question flow**
-runs on every request and reads from that database. The three diagrams below show the system as a whole, then
-ingestion, then retrieval.
-
-### 1. RAG overall system architecture
+## System Architecture
 
 ```mermaid
 %%{init: {"flowchart": {"curve": "linear", "htmlLabels": true}}}%%
@@ -71,9 +70,20 @@ flowchart TD
     classDef node fill:#E9E9FF,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
     class User,UI,API,Redis,Obs,Guard,Planner,Retriever,Responder,Jina,Qdrant,Neon,Gateway node
     style SYS fill:#ffffff,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
-```
 
-### 2. Ingestion pipeline
+
+## Working of the Project
+
+### 1. Document Ingestion Pipeline
+
+The ingestion pipeline prepares documents for retrieval.
+
+1. **Document Loading:** Accepts PDF, HTML, TXT, DOCX, and PPTX files.
+2. **Text Extraction:** Extracts document text and relevant metadata.
+3. **Parent-Child Chunking:** Splits documents into parent sections and smaller child chunks.
+4. **Embedding Generation:** Generates dense embeddings using Jina Embeddings v3 (1,024 dimensions).
+5. **Sparse Indexing:** Builds BM25 indexes for keyword-based retrieval.
+6. **Storage:** Stores vector representations and document information in Qdrant.
 
 ```mermaid
 %%{init: {"flowchart": {"curve": "linear", "htmlLabels": true}}}%%
@@ -98,95 +108,8 @@ flowchart LR
     classDef node fill:#E9E9FF,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
     class Docs,Loaders,Split,Proc,Emb,BM25,Qdrant node
     style ING fill:#ffffff,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
-```
-
-### 3. Retrieval pipeline
-
-```mermaid
-%%{init: {"flowchart": {"curve": "linear", "htmlLabels": true}}}%%
-flowchart TD
-    subgraph RET["Retrieval Pipeline"]
-        direction TB
-        Query["Search Query"]
-        Planner["Planner<br/>(Generate search query<br/>per question part)"]
-
-        subgraph PART["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Repeated for each question part"]
-            Hybrid["Hybrid Search in Qdrant<br/>(with trusted source_type = true)"]
-            Meaning["Meaning Search<br/>(Jina embeddings)"]
-            Keyword["Keyword Search<br/>(BM25)"]
-            RRF["Reciprocal Rank Fusion"]
-            Swap["Swap Child Chunks for Parent Sections<br/>(Retain 15 Candidate Sections)"]
-            Rerank["Jina Reranker<br/>(Select Top 5)"]
-        end
-
-        Join["Join Parts with Citations<br/>(25,000 Character Limit)"]
-        Responder["Responder<br/>(Answer only from retrieved sources)"]
-
-        Query --> Planner --> Hybrid
-        Hybrid --> Meaning
-        Hybrid --> Keyword
-        Meaning --> RRF
-        Keyword --> RRF
-        RRF --> Swap --> Rerank --> Join --> Responder
-    end
-
-    classDef node fill:#E9E9FF,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
-    class Query,Planner,Hybrid,Meaning,Keyword,RRF,Swap,Rerank,Join,Responder node
-    style RET fill:#ffffff,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
-    style PART fill:none,stroke:#7B7BDB,stroke-width:1.5px,stroke-dasharray:6 4,color:#1F1F2E
-```
 
 
-
-# Enterprise Agentic RAG System
-
-An enterprise-focused Agentic RAG system that answers questions from trusted documents using multi-agent orchestration, hybrid retrieval, reranking, and safety guardrails.
-
-Built using **FastAPI, LangGraph, Qdrant, Jina AI, Gemini, and NeMo Guardrails**, the system handles complex queries, retrieves relevant information, and generates grounded responses with citations.
-
-## Problem Statement
-
-Traditional RAG systems can struggle with:
-- Retrieving relevant information from large document collections.
-- Answering complex questions requiring information from multiple sections.
-- Distinguishing trusted documents from irrelevant or noisy content.
-- Handling questions whose answers are not present in the knowledge base.
-- Preventing prompt injection and unsafe inputs.
-
-This project addresses these challenges through hybrid retrieval, query processing, agent-based orchestration, reranking, and safety guardrails.
-
-## Key Features
-
-- **Multi-Agent Architecture:** Planner, Retriever, and Responder agents orchestrated using LangGraph.
-- **Hybrid Search:** Combines dense semantic search with sparse BM25 retrieval.
-- **Reciprocal Rank Fusion:** Combines results from different retrieval methods.
-- **Parent-Child Chunking:** Searches smaller chunks while preserving their larger document context.
-- **Query Processing:** Uses query rewriting and question decomposition.
-- **Reranking:** Uses Jina Reranker to prioritize relevant document sections.
-- **Trusted Document Filtering:** Restricts retrieval to trusted source documents.
-- **Safety Guardrails:** Uses NeMo Guardrails to handle prompt injection, jailbreak attempts, and unsafe responses.
-- **Conversation Checkpointing:** Maintains conversation state using PostgreSQL.
-- **Evaluation and Observability:** Uses RAGAS, custom metrics, LangSmith, Logfire, and Prometheus.
-- **Cloud Deployment:** Containerized deployment on AWS ECS Fargate with CI/CD.
-
-## System Architecture
-
-<!-- Add your system architecture diagram here -->
-
-![System Architecture](docs/architecture.png)
-
-## Working of the Project
-
-### 1. Document Ingestion Pipeline
-
-The ingestion pipeline prepares documents for retrieval.
-
-1. **Document Loading:** Accepts PDF, HTML, TXT, DOCX, and PPTX files.
-2. **Text Extraction:** Extracts document text and relevant metadata.
-3. **Parent-Child Chunking:** Splits documents into parent sections and smaller child chunks.
-4. **Embedding Generation:** Generates dense embeddings using Jina Embeddings v3 (1,024 dimensions).
-5. **Sparse Indexing:** Builds BM25 indexes for keyword-based retrieval.
-6. **Storage:** Stores vector representations and document information in Qdrant.
 
 ### Dataset Overview
 
@@ -299,6 +222,39 @@ These measurements cover retrieval only, without generating the final answer.
 
 ### 5. Final Retrieval Strategy
 
+
+```mermaid
+%%{init: {"flowchart": {"curve": "linear", "htmlLabels": true}}}%%
+flowchart TD
+    subgraph RET["Retrieval Pipeline"]
+        direction TB
+        Query["Search Query"]
+        Planner["Planner<br/>(Generate search query<br/>per question part)"]
+
+        subgraph PART["&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;&emsp;Repeated for each question part"]
+            Hybrid["Hybrid Search in Qdrant<br/>(with trusted source_type = true)"]
+            Meaning["Meaning Search<br/>(Jina embeddings)"]
+            Keyword["Keyword Search<br/>(BM25)"]
+            RRF["Reciprocal Rank Fusion"]
+            Swap["Swap Child Chunks for Parent Sections<br/>(Retain 15 Candidate Sections)"]
+            Rerank["Jina Reranker<br/>(Select Top 5)"]
+        end
+
+        Join["Join Parts with Citations<br/>(25,000 Character Limit)"]
+        Responder["Responder<br/>(Answer only from retrieved sources)"]
+
+        Query --> Planner --> Hybrid
+        Hybrid --> Meaning
+        Hybrid --> Keyword
+        Meaning --> RRF
+        Keyword --> RRF
+        RRF --> Swap --> Rerank --> Join --> Responder
+    end
+
+    classDef node fill:#E9E9FF,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
+    class Query,Planner,Hybrid,Meaning,Keyword,RRF,Swap,Rerank,Join,Responder node
+    style RET fill:#ffffff,stroke:#7B7BDB,stroke-width:2px,color:#1F1F2E
+    style PART fill:none,stroke:#7B7BDB,stroke-width:1.5px,stroke-dasharray:6 4,color:#1F1F2E
 <badge color="success">Selected configuration</badge>
 
 The final retrieval pipeline is:
