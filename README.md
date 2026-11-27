@@ -49,7 +49,7 @@ This project addresses these challenges through hybrid retrieval, multi-agent or
 ## System Architecture
 
 ```mermaid
-%%{init: {"flowchart": {"curve": "linear", "htmlLabels": true}}}%%
+%%{init: {"flowchart": {"curve": "linear", "htmlLabels": true, "nodeSpacing": 15, "rankSpacing": 20, "diagramPadding": 4}, "themeVariables": {"fontSize": "11px"}}}%%
 flowchart TD
     subgraph SYS["RAG Overall System Architecture"]
         direction TB
@@ -103,7 +103,7 @@ The ingestion pipeline prepares documents for retrieval.
 6. **Storage:** Stores vector representations and document information in Qdrant.
 
 ```mermaid
-%%{init: {"flowchart": {"curve": "linear", "htmlLabels": true}}}%%
+%%{init: {"flowchart": {"curve": "linear", "htmlLabels": true, "nodeSpacing": 15, "rankSpacing": 20, "diagramPadding": 4}, "themeVariables": {"fontSize": "11px"}}}%%
 flowchart LR
     subgraph ING["Ingestion Pipeline"]
         direction LR
@@ -239,7 +239,7 @@ These measurements cover retrieval only, without generating the final answer.
 ### 5. Final Retrieval Strategy
 
 ```mermaid
-%%{init: {"flowchart": {"curve": "linear", "htmlLabels": true}}}%%
+%%{init: {"flowchart": {"curve": "linear", "htmlLabels": true, "nodeSpacing": 15, "rankSpacing": 20, "diagramPadding": 4}, "themeVariables": {"fontSize": "11px"}}}%%
 flowchart TD
     subgraph RET["Retrieval Pipeline"]
         direction TB
