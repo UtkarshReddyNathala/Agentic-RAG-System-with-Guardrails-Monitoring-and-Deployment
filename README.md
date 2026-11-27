@@ -254,157 +254,348 @@ All keys are stored in AWS Secrets Manager (`scripts/02_create_aws_secrets.py` c
 
 
   
+
 # Enterprise Agentic RAG System
-### Intelligent Document Question Answering with LangGraph, Hybrid Retrieval & AWS
 
-An enterprise-oriented AI assistant that answers technical questions using trusted organizational documents. Built with multi-agent orchestration, hybrid retrieval, reranking, conversational memory, safety guardrails, and automated cloud deployment.
+An enterprise-focused Agentic RAG system that answers questions from trusted documents using hybrid retrieval, multi-agent orchestration, reranking, and safety guardrails.
 
-## 1. Key Features
+Built with **FastAPI, LangGraph, Qdrant, Jina AI, Gemini, and NeMo Guardrails**, the system is designed to retrieve relevant information, handle complex queries, avoid unsupported answers, and provide reliable responses.
 
-- **Document Ingestion:** Supports PDF, DOCX, PPTX, HTML and TXT with parent-child chunking.
-- **Agentic Workflow:** Three LangGraph agents (Planner, Retriever and Responder) handle question understanding, retrieval and answer generation.
-- **Hybrid Retrieval:** Combines semantic search and BM25 keyword search using Reciprocal Rank Fusion (RRF).
-- **Advanced Retrieval:** Implements query decomposition, rewriting, parent-child retrieval and Jina reranking.
-- **Grounded Responses:** Generates answers using retrieved document context with source citations and fallback responses when evidence is unavailable.
-- **Conversation Memory:** Maintains persistent conversation state using LangGraph checkpoints and PostgreSQL.
-- **Safety & Security:** NeMo Guardrails for jailbreak, prompt injection and off-topic requests; API key authentication and Redis-based rate limiting.
-- **LLM Reliability:** Centralized LLM gateway with retry handling and optional OpenAI fallback.
-- **Evaluation & Monitoring:** RAGAS evaluation, guardrails testing, Logfire, LangSmith and Prometheus metrics.
+## Problem Statement
 
-## 2. System Architecture
+Traditional RAG systems can struggle with:
+- Retrieving relevant information from large document collections.
+- Handling complex questions that require multiple retrieval steps.
+- Distinguishing useful documents from irrelevant or noisy content.
+- Producing accurate answers when the required information is unavailable.
+- Controlling unsafe inputs, prompt injection, and unsupported responses.
 
-### Document Ingestion Pipeline
+This project addresses these challenges through hybrid retrieval, agent-based query processing, reranking, and guardrails.
 
-PDF / DOCX / PPTX / HTML / TXT  
-→ Text Extraction  
-→ Parent-Child Chunking  
-→ Jina Embeddings + BM25  
-→ Qdrant Vector Database
+## Key Features
 
-### Question Answering Pipeline
+- **Multi-Agent Architecture:** Planner, Retriever, and Responder agents orchestrated using LangGraph.
+- **Hybrid Search:** Combines dense semantic search and sparse BM25 retrieval.
+- **Reciprocal Rank Fusion:** Combines results from multiple retrieval methods.
+- **Parent-Child Chunking:** Retrieves smaller relevant chunks while preserving their larger document context.
+- **Reranking:** Uses Jina Reranker to improve the relevance of retrieved sections.
+- **Query Processing:** Supports query rewriting, decomposition, and other retrieval strategies.
+- **Safety Guardrails:** Uses NeMo Guardrails to handle prompt injection, unsafe inputs, and inappropriate responses.
+- **Conversation Checkpointing:** Maintains conversation state using PostgreSQL.
+- **Evaluation:** Uses RAGAS and custom metrics to evaluate retrieval and answer quality.
+- **Observability:** Tracks requests, agent execution, LLM calls, and application metrics.
+- **Cloud Deployment:** Containerized deployment on AWS ECS Fargate with CI/CD.
 
-Streamlit UI → FastAPI  
-→ API Authentication + Redis Rate Limiting  
-→ NeMo Guardrails  
-→ LangGraph Workflow
+## System Architecture
 
-**Planner Agent** → Intent Detection, Question Decomposition & Rewriting  
-**Retriever Agent** → Hybrid Search → RRF → Parent Retrieval → Jina Reranking  
-**Responder Agent** → Grounded Answer Generation with Citations
+<!-- Add your system architecture diagram here -->
 
-**Supporting Components:** PostgreSQL (Memory) | LLM Gateway (Gemini / OpenAI) | Logfire + LangSmith (Tracing) | Prometheus (Metrics)
+![System Architecture](docs/architecture.png)
 
-## 3. Retrieval Engineering & Configuration
+## Working of the Project
 
-| Component | Implementation |
+### 1. Document Ingestion Pipeline
+
+The ingestion pipeline prepares documents for retrieval.
+
+1. **Document Loading:** Accepts PDF, HTML, TXT, DOCX, and PPTX files.
+2. **Text Extraction:** Extracts text and relevant document metadata.
+3. **Parent-Child Chunking:** Splits documents into parent sections and smaller child chunks.
+   - Parent chunk size: 1,600 characters
+   - Parent overlap: 200 characters
+   - Child chunk size: 500 characters
+   - Child overlap: 50 characters
+4. **Embedding Generation:** Generates dense embeddings using Jina Embeddings v3 (1,024 dimensions).
+5. **Sparse Indexing:** Creates BM25 indexes for keyword-based retrieval.
+6. **Storage:** Stores vector representations and document information in Qdrant.
+
+The evaluation dataset contains 6 trusted documents and 57 noisy or unrelated documents to test retrieval quality.
+
+### 2. Query Processing Pipeline
+
+When a user submits a question, it passes through the following stages:
+
+1. **Input Guardrails:** Checks the query for unsafe content and prompt injection attempts.
+2. **Planner Agent:** Analyzes the question and determines the required retrieval steps.
+3. **Retriever Agent:** Executes the retrieval strategy and gathers relevant document sections.
+4. **Responder Agent:** Uses the retrieved context to generate a grounded response.
+5. **Output Guardrails:** Checks the generated response before returning it.
+6. **Response:** Returns the answer to the user while maintaining conversation state.
+
+### 3. Multi-Agent Architecture
+
+The system uses three agents coordinated through LangGraph.
+
+| Agent | Responsibility |
 |---|---|
-| Trusted knowledge base | 6 documents |
-| Noisy dataset | 57 unrelated documents |
-| Parent chunk size | 1,600 characters |
-| Child chunk size | 500 characters |
-| Embedding model | Jina Embeddings v3 |
-| Embedding dimensions | 1,024 |
-| Vector database | Qdrant |
-| Keyword retrieval | BM25 sparse vectors |
-| Ranking fusion | Reciprocal Rank Fusion (RRF) |
-| Reranking | Jina Reranker v3 |
-| Reranking candidates | 15 per question |
-| Final retrieved sections | 5 per question |
-| Maximum context | 25,000 characters |
+| Planner | Understands the query and decides how it should be processed. |
+| Retriever | Executes retrieval operations and gathers relevant document context. |
+| Responder | Generates the final answer using the retrieved information. |
 
-The retrieval pipeline filters out noisy documents, combines semantic and keyword rankings, retrieves parent sections and reranks the results before passing relevant context to the LLM.
+The agents work together through a controlled workflow rather than processing every query as a single LLM call.
 
-## 4. Retrieval Experiments & Results
+## Retrieval Experiments and Final Selection
 
-Compared Basic RAG, the selected retrieval pipeline and an approach enabling every tested retrieval technique using a 36-question dataset.
+Multiple retrieval strategies were implemented and evaluated to identify a balance between retrieval quality, response accuracy, latency, and token usage.
 
-| Evaluation Metric | Basic RAG | Selected Pipeline | All Techniques |
+### Techniques Explored
+
+- Basic Vector Search
+- Query Rewriting
+- Question Decomposition
+- Hybrid Search
+- Reciprocal Rank Fusion (RRF)
+- Parent-Child Retrieval
+- Jina Reranking
+- Self-Query Retrieval
+- Multi-Query Retrieval
+- HyDE (Hypothetical Document Embeddings)
+
+### Final Retrieval Pipeline
+
+The selected retrieval pipeline is:
+
+**Dense Search + BM25 → Reciprocal Rank Fusion → Parent Section Retrieval → Jina Reranking → Top 5 Context Sections**
+
+Configuration:
+- Dense embeddings: Jina Embeddings v3
+- Sparse retrieval: BM25
+- RRF constant: 60
+- Candidate parent sections: Up to 15
+- Reranking: Jina Reranker
+- Final context: Top 5 sections
+- Maximum context size: 25,000 characters
+
+The final pipeline was selected because it provides strong retrieval quality with lower latency and fewer LLM calls than using every retrieval technique together.
+
+### Retrieval Experiment Results
+
+Evaluated using a dataset of 36 questions.
+
+| Metric | Basic RAG | Final Pipeline | All Techniques |
 |---|---:|---:|---:|
-| Questions with all evidence found | 85% | **100%** | 97% |
-| Answer factual correctness | 0.58 | **0.68** | 0.67 |
-| Unanswerable questions refused | 2/3 | **3/3** | 3/3 |
-| Real questions wrongly refused | 9% | **0%** | 3% |
-| Median response time | 3.2s | **3.2s** | 7.9s |
+| All evidence found | 85% | 100% | 97% |
+| Factual correctness | 0.58 | 0.68 | 0.67 |
+| Unanswerable questions correctly refused | 2/3 | 3/3 | 3/3 |
+| Answerable questions wrongly refused | 9% | 0% | 3% |
+| Median response time | 3.2s | 3.2s | 7.9s |
 | LLM calls per question | 2.0 | 3.2 | 6.8 |
-| LLM tokens per question | 3,953 | **2,430** | 2,928 |
+| LLM tokens per question | 3,953 | 2,430 | 2,928 |
 
-Additional techniques evaluated included Multi-Query Retrieval, HyDE and Self-Query Retrieval. They were excluded from the selected pipeline because their additional latency and LLM costs did not justify the measured improvements.
+**Why the Final Pipeline was selected:**
 
-## 5. RAG Evaluation & Testing
+- Achieved 100% evidence retrieval in the experiment.
+- Improved factual correctness from 0.58 to 0.68.
+- Correctly refused all tested unanswerable questions.
+- Maintained the same median response time as Basic RAG.
+- Used approximately 39% fewer LLM tokens than Basic RAG.
+- Required fewer LLM calls and less time than the All Techniques configuration.
 
-**RAGAS Evaluation**
+## Evaluation and Testing
 
-Uses a golden dataset of 36 questions to evaluate:
+The system was evaluated using RAGAS and custom evaluation metrics.
 
-- Faithfulness
-- Answer Relevancy
-- Context Precision
-- Context Recall
-- Answer Correctness
-- Tool Correctness (custom metric)
+### Evaluation Metrics
 
-**Reported Production Evaluation Results**
+| Metric | Purpose |
+|---|---|
+| Faithfulness | Measures whether answers are supported by retrieved context. |
+| Answer Relevancy | Measures how relevant the answer is to the question. |
+| Context Precision | Measures the relevance of retrieved context. |
+| Context Recall | Measures whether the required information was retrieved. |
+| Answer Correctness | Measures the correctness of generated answers. |
+| Tool Correctness | Uses Jaccard similarity to compare expected and actual tool outputs. |
+
+### Evaluation Results
+
+The production evaluation achieved:
 
 | Metric | Result |
 |---|---:|
-| Questions with all required evidence retrieved | 97% |
+| Required evidence retrieval | 97% |
 | Faithfulness | 1.00 |
 | Unanswerable questions correctly refused | 3/3 |
 | Correct agent/tool routing | 100% |
 
-**Automated & Functional Testing**
+### Automated Testing
 
-- 42 automated Pytest tests covering chunking, retrieval, agents, guardrails, authentication, rate limiting and health checks.
-- Separate guardrails evaluation using precision, recall and accuracy.
-- Functional validation of conversational memory, citations, retrieval and refusal handling.
-- Locust load-testing script for simulating concurrent API users.
+- 42 Pytest test cases covering core application functionality.
+- Tests cover chunking, retrieval, agents, guardrails, authentication, rate limiting, and health checks.
+- Locust scripts are available for load testing.
 
-## 6. Deployment & CI/CD
+## Security and Reliability
 
-**Containerization:** Docker and Docker Compose for local deployment.
+- **NeMo Guardrails:** Handles unsafe queries, prompt injection, jailbreak attempts, and inappropriate responses.
+- **API Authentication:** Bearer token-based API authentication.
+- **Rate Limiting:** Redis-based rate limiting with a limit of 20 requests per IP per 60 seconds.
+- **Conversation Persistence:** PostgreSQL-based checkpointing with an in-memory fallback.
+- **LLM Fallback:** Supports Gemini with optional OpenAI GPT-5-mini fallback.
+- **Retries:** Handles temporary failures during LLM requests.
+- **Health Checks:** Provides separate liveness and readiness endpoints.
 
-**AWS Infrastructure:**
-- ECS Fargate – Runs separate FastAPI and Streamlit services.
-- ECR – Stores Docker images.
-- Application Load Balancer – Routes UI and API traffic.
-- VPC, public/private subnets and security groups – Network isolation.
-- AWS Secrets Manager – Secure credential management.
-- CloudWatch – Container logs.
-
-**GitHub Actions CI/CD Pipeline**
-
-1. Code push or pull request triggers CI.
-2. Ruff performs linting and formatting checks.
-3. Pytest executes 42 automated tests.
-4. Successful CI triggers the CD workflow on configured deployment branches.
-5. Docker image is built, tagged with the Git commit SHA and pushed to ECR.
-6. ECS task definitions are updated.
-7. API and UI services are deployed separately.
-8. ECS service stability is checked after deployment.
-
-**Deployment Verification:**
+Health endpoints:
 - `/health` – Application liveness check.
-- `/ready` – Dependency readiness checks for PostgreSQL, Redis, Qdrant, Gemini and Jina.
-- Container status and CloudWatch logs – Deployment diagnostics.
+- `/ready` – Checks dependencies including PostgreSQL, Redis, Qdrant, Gemini, and Jina.
 
-## 7. Technology Stack
+## Observability
+
+The application uses:
+
+- **LangSmith:** Tracks LLM calls, agent execution, and traces.
+- **Logfire:** Application logging and tracing.
+- **Prometheus:** Collects application performance metrics.
+
+Key metrics include:
+- `rag_requests_total`
+- `rag_request_duration_seconds`
+- `guardrails_blocks_total`
+
+## Deployment
+
+The application is containerized using Docker and Docker Compose and deployed on AWS.
+
+### AWS Architecture
+
+- **Amazon ECS Fargate:** Runs the API and frontend as separate services.
+- **Amazon ECR:** Stores Docker images.
+- **Application Load Balancer:** Routes incoming application traffic.
+- **VPC:** Uses public and private subnets with security groups.
+- **AWS Secrets Manager:** Stores application secrets.
+- **Amazon CloudWatch:** Collects application logs.
+
+### CI/CD Pipeline
+
+GitHub Actions automates deployment:
+
+1. Runs Ruff checks and Pytest.
+2. Builds Docker images tagged with the Git commit SHA.
+3. Pushes images to Amazon ECR.
+4. Updates ECS task definitions.
+5. Deploys the API and frontend services separately.
+6. Waits for ECS services to reach a stable state.
+
+## Tech Stack
 
 | Category | Technologies |
 |---|---|
-| Language & Backend | Python, FastAPI |
+| Language | Python |
+| Backend | FastAPI |
 | Frontend | Streamlit |
 | Agent Orchestration | LangGraph, LangChain |
 | LLMs | Google Gemini, OpenAI GPT-5-mini (fallback) |
-| Embeddings & Reranking | Jina AI |
+| Embeddings | Jina Embeddings v3 |
+| Reranking | Jina Reranker |
 | Vector Database | Qdrant |
 | Retrieval | BM25, Hybrid Search, RRF |
-| Guardrails | NeMo Guardrails |
-| Database & Caching | Neon PostgreSQL, Upstash Redis |
-| Evaluation | RAGAS, ranx |
-| Observability | Logfire, LangSmith, Prometheus |
+| Guardrails | NVIDIA NeMo Guardrails |
+| Database | Neon PostgreSQL |
+| Caching and Rate Limiting | Upstash Redis |
+| Evaluation | RAGAS, Custom Metrics |
+| Observability | LangSmith, Logfire, Prometheus |
+| Testing | Pytest, Locust |
 | Containerization | Docker, Docker Compose |
-| Cloud | AWS ECS Fargate, ECR, S3, ALB |
-| CI/CD & Testing | GitHub Actions, Pytest, Ruff, Locust |
+| Cloud | AWS ECS Fargate, ECR, ALB, Secrets Manager, CloudWatch |
+| CI/CD | GitHub Actions |
+| Code Quality | Ruff |
+
+## Getting Started
+
+### 1. Clone the Repository
+
+```bash
+git clone <your-repository-url>
+cd <repository-folder>
+```
+
+### 2. Configure Environment Variables
+
+Create a `.env` file in the project root.
+
+```env
+GEMINI_API_KEY=
+JINA_API_KEY=
+
+QDRANT_URL=
+QDRANT_API_KEY=
+
+NEON_DB_URL=
+
+UPSTASH_REDIS_REST_URL=
+UPSTASH_REDIS_REST_TOKEN=
+
+RAG_API_KEY=
+
+# Optional
+OPENAI_API_KEY=
+LOGFIRE_TOKEN=
+LANGSMITH_API_KEY=
+```
+
+Add the credentials required by the services you have configured. Optional integrations can be left unset when not being used.
+
+### 3. Install Dependencies
+
+Install the project dependencies using the package manager configured in `pyproject.toml`.
+
+### 4. Ingest Documents
+
+Place your documents inside the `DATA` directory and run:
+
+```bash
+python -m app.ingestion.processor DATA --wipe
+```
+
+### 5. Start the Backend
+
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port 8080
+```
+
+The FastAPI backend will be available at:
+
+```text
+http://localhost:8080
+```
+
+### 6. Start the Frontend
+
+Open a separate terminal and run:
+
+```bash
+streamlit run ui/app.py
+```
+
+The frontend will be available at:
+
+```text
+http://localhost:8501
+```
+
+### 7. Run Evaluation
+
+With the backend running, execute:
+
+```bash
+python -m evals.run_evals
+```
+
+### 8. Run Using Docker
+
+```bash
+docker compose up --build
+```
 
 ---
+
+## Project Highlights
+
+- Built an agent-based RAG workflow using LangGraph with three specialized agents.
+- Combined dense and sparse retrieval using Reciprocal Rank Fusion.
+- Improved retrieval quality using parent-child chunking and Jina reranking.
+- Evaluated multiple retrieval strategies using a 36-question benchmark.
+- Achieved 100% evidence retrieval in the selected retrieval experiment.
+- Achieved 1.00 faithfulness in the production evaluation.
+- Implemented guardrails, authentication, rate limiting, and conversation checkpointing.
+- Deployed separate API and frontend services on AWS ECS Fargate.
+
 
