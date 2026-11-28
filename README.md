@@ -477,3 +477,9 @@ GitHub Actions automates deployment:
    ```bash
    docker compose up --build
    ```
+   
+**Author**: Utkarsh Reddy Nathala
+
+**Linkedin**: https://www.linkedin.com/in/utkarshreddynathala/
+
+**Contact**: utkarshnathala@gmail.com , 8977011784
